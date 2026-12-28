@@ -24,12 +24,20 @@ jobs:
 
           $mark"
           }
+          git clone -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" repo
+          git -C repo config user.name "github-actions[bot]"
+          git -C repo config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           gh pr list -R "$REPO" --state open --limit 100 --json number,author,headRefOid,files \
             -q '.[] | [.number, .author.login, .headRefOid, ([.files[].path] | join(", "))] | @tsv' |
           while IFS=$'\t' read -r n author sha files; do
             own="contributors/$(echo "$author" | tr '[:upper:]' '[:lower:]').md"
             if [ "$(echo "$files" | tr '[:upper:]' '[:lower:]')" = "$own" ]; then
-              gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=squash -f sha="$sha" ||
+              # GitHub refuses the merge API for fork pull requests here, so merge the commit with git:
+              # the pull request then shows as merged and the contributor stays the author. Nothing is run.
+              git -C repo fetch -q origin "pull/$n/head" && [ "$(git -C repo rev-parse FETCH_HEAD)" = "$sha" ] &&
+                git -C repo merge -q --no-ff -m "Add $own (#$n)" FETCH_HEAD && git -C repo push -q origin HEAD:main ||
+                { git -C repo merge --abort 2>/dev/null; git -C repo reset -q --hard origin/main;
+                  false; } ||
                 say "$n" "This could not merge itself (maybe a conflict). An owner will take a look." "$sha"
             else
               say "$n" "This merges itself only when it changes just your own file, \`$own\` (your GitHub username, ending in \`.md\`). It changes: \`$files\`. Push a fix to this branch and it merges within about 10 minutes, or an owner will review it." "$sha"
