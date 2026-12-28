@@ -1,10 +1,14 @@
 name: merge
+# Every ~10 minutes: merge open pull requests that change only their author's own file,
+# comment once on the others. Never checks out or runs pull request code.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
 permissions:
   contents: write
   pull-requests: write
+concurrency: merge
 jobs:
   own-file:
     runs-on: ubuntu-latest
@@ -12,13 +16,22 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          N: ${{ github.event.pull_request.number }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          files=$(gh pr view "$N" -R "$REPO" --json files -q '.files[].path')
-          own="contributors/$(echo "$AUTHOR" | tr '[:upper:]' '[:lower:]').md"
-          if [ "$(echo "$files" | tr '[:upper:]' '[:lower:]')" = "$own" ]; then
-            gh pr merge "$N" -R "$REPO" --squash
-          else
-            gh pr comment "$N" -R "$REPO" -b "This one needs a review: a pull request merges itself only when it changes just your own file, $own."
-          fi
+          say() { # comment once per pushed version of the pull request
+            mark="<!-- merge-bot $3 -->"
+            gh pr view "$1" -R "$REPO" --json comments -q '.comments[].body' | grep -qF "$mark" ||
+              gh pr comment "$1" -R "$REPO" -b "$2
+
+          $mark"
+          }
+          gh pr list -R "$REPO" --state open --limit 100 --json number,author,headRefOid,files \
+            -q '.[] | [.number, .author.login, .headRefOid, ([.files[].path] | join(", "))] | @tsv' |
+          while IFS=$'\t' read -r n author sha files; do
+            own="contributors/$(echo "$author" | tr '[:upper:]' '[:lower:]').md"
+            if [ "$(echo "$files" | tr '[:upper:]' '[:lower:]')" = "$own" ]; then
+              gh pr merge "$n" -R "$REPO" --squash ||
+                say "$n" "This could not merge itself (maybe a conflict). An owner will take a look." "$sha"
+            else
+              say "$n" "This merges itself only when it changes just your own file, \`$own\` (your GitHub username, ending in \`.md\`). It changes: \`$files\`. Push a fix to this branch and it merges within about 10 minutes, or an owner will review it." "$sha"
+            fi
+          done

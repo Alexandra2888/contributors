@@ -2,7 +2,7 @@
 
 Who contributes to the [Romanian AI Initiative](https://github.com/Romanian-AI-Initiative), an initiative in formation (legal form to be determined).
 
-**Add yourself:** open a pull request that adds `contributors/<your-github-username>.md`. If it changes only your own file, it merges itself.
+**Add yourself:** open a pull request that adds `contributors/<your-github-username>.md`. If it changes only your own file, it merges itself within about 10 minutes; otherwise a comment says what to fix.
 Your first pull request also confirms your GitHub setup works, and that you know a licence and a contributor agreement (CLA) will be decided in the first sprint.
 
 ```markdown
